@@ -48,6 +48,8 @@ static volatile bool m_is_charging = false;
 static volatile bool m_is_balancing = false;
 static volatile float m_voltage_cell_min = 0.0;
 static volatile float m_voltage_cell_max = 0.0;
+// m_voltage_cell_min and m_voltage_cell_max come from measured cells.
+static volatile bool m_cells_measured = false;
 static volatile int m_balance_override[HW_CELLS_SERIES] = {0};
 static volatile bool m_bal_ok = false;
 static volatile bool m_was_charge_overcurrent = false;
@@ -174,6 +176,8 @@ static THD_FUNCTION(balance_thd, p) {
 	while (!chThdShouldTerminateX()) {
 		float v_min = 10.0;
 		float v_max = 0.0;
+		// Before the min and max, so that they come from measured cells.
+		bool cells_measured = ltc_cells_measured();
 
 		// Allow some time to start balancing after unplugging the charger. This is useful if it is unplugged
 		// while the current was so high that balancing was prevented.
@@ -222,6 +226,9 @@ static THD_FUNCTION(balance_thd, p) {
 
 		m_voltage_cell_min = v_min;
 		m_voltage_cell_max = v_max;
+		if (cells_measured) {
+			m_cells_measured = true;
+		}
 		m_is_balancing = false;
 
 		bool is_balance_override = false;
@@ -382,11 +389,14 @@ static THD_FUNCTION(if_thd, p) {
 		}
 
 		float soc_now = utils_batt_liion_norm_v_to_capacity(utils_map(m_voltage_cell_min, 3.2, 4.2, 0.0, 1.0));
-		if (!m_soc_filter_init_done) {
-			m_soc_filter_init_done = true;
-			m_soc_filtered = soc_now;
-		} else {
-			UTILS_LP_FAST(m_soc_filtered, soc_now, backup.config.soc_filter_const);
+		// Start the filter from the first measurement.
+		if (m_cells_measured) {
+			if (!m_soc_filter_init_done) {
+				m_soc_filter_init_done = true;
+				m_soc_filtered = soc_now;
+			} else {
+				UTILS_LP_FAST(m_soc_filtered, soc_now, backup.config.soc_filter_const);
+			}
 		}
 
 		// RED LED
@@ -430,6 +440,12 @@ float bms_if_get_i_in_ic(void) {
 
 float bms_if_get_v_cell(int cell) {
 	return ltc_last_cell_voltage(cell);
+}
+
+// The cells have been measured since starting, so their voltages, the SOC
+// and what comes from them are valid.
+bool bms_if_cells_measured(void) {
+	return m_cells_measured;
 }
 
 float bms_if_get_v_cell_min(void) {

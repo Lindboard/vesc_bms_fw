@@ -26,6 +26,7 @@
 void ltc_init(void);
 float ltc_last_pack_voltage(void);
 float ltc_last_temp(void);
+bool ltc_cells_measured(void);
 float ltc_last_cell_voltage(int cell);
 float ltc_last_cell_voltage_no_mute(int cell);
 float ltc_last_pu_diff_voltage(int cell);

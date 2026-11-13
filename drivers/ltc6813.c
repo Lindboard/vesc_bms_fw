@@ -38,6 +38,8 @@ static volatile float m_v_cell_pu_diff[18] = {0.0};
 static volatile float m_v_gpio[9] = {-1.0};
 static volatile float m_last_temp = 0.0;
 static volatile bool m_discharge_state[18] = {false};
+// All cells have been read since starting, so m_v_cell holds measurements.
+static volatile bool m_cells_measured = false;
 static mutex_t ltc_mtx;
 
 // Private functions
@@ -46,7 +48,7 @@ static void write_cmd(uint16_t cmd);
 static bool read_reg_group(uint16_t cmd, uint8_t *buffer);
 static bool write_reg_group(uint16_t cmd, const uint8_t *buffer);
 static void ltc_wakeup(void);
-static void read_cell_voltages(float *cells);
+static bool read_cell_voltages(float *cells);
 static void poll_adc(void);
 static uint16_t calc_pec(uint8_t len, const uint8_t *data);
 static uint8_t spi_exchange(uint8_t x);
@@ -75,6 +77,10 @@ float ltc_last_pack_voltage(void) {
 
 float ltc_last_temp(void) {
 	return m_last_temp;
+}
+
+bool ltc_cells_measured(void) {
+	return m_cells_measured;
 }
 
 float ltc_last_cell_voltage(int cell) {
@@ -200,7 +206,9 @@ static THD_FUNCTION(ltc_thd, p) {
 
 		write_cmd(LTC_ADCV | LTC_MD10);
 		poll_adc();
-		read_cell_voltages((float*)m_v_cell);
+		if (read_cell_voltages((float*)m_v_cell)) {
+			m_cells_measured = true;
+		}
 
 		// Open wire check
 //		float cells_pu[18], cells_pd[18];
@@ -352,44 +360,59 @@ static uint16_t calc_pec(uint8_t len, const uint8_t *data) {
 	return (crc & 0x7fff) << 1;
 };
 
-static void read_cell_voltages(float *cells) {
+static bool read_cell_voltages(float *cells) {
 	uint8_t buffer[8];
+	bool ok = true;
 
 	if (read_reg_group(LTC_RDCVA, buffer)) {
 		cells[0] = (float)((uint16_t)buffer[0] | (uint16_t)buffer[1] << 8) / 1e4;
 		cells[1] = (float)((uint16_t)buffer[2] | (uint16_t)buffer[3] << 8) / 1e4;
 		cells[2] = (float)((uint16_t)buffer[4] | (uint16_t)buffer[5] << 8) / 1e4;
+	} else {
+		ok = false;
 	}
 
 	if (read_reg_group(LTC_RDCVB, buffer)) {
 		cells[3] = (float)((uint16_t)buffer[0] | (uint16_t)buffer[1] << 8) / 1e4;
 		cells[4] = (float)((uint16_t)buffer[2] | (uint16_t)buffer[3] << 8) / 1e4;
 		cells[5] = (float)((uint16_t)buffer[4] | (uint16_t)buffer[5] << 8) / 1e4;
+	} else {
+		ok = false;
 	}
 
 	if (read_reg_group(LTC_RDCVC, buffer)) {
 		cells[6] = (float)((uint16_t)buffer[0] | (uint16_t)buffer[1] << 8) / 1e4;
 		cells[7] = (float)((uint16_t)buffer[2] | (uint16_t)buffer[3] << 8) / 1e4;
 		cells[8] = (float)((uint16_t)buffer[4] | (uint16_t)buffer[5] << 8) / 1e4;
+	} else {
+		ok = false;
 	}
 
 	if (read_reg_group(LTC_RDCVD, buffer)) {
 		cells[9] = (float)((uint16_t)buffer[0] | (uint16_t)buffer[1] << 8) / 1e4;
 		cells[10] = (float)((uint16_t)buffer[2] | (uint16_t)buffer[3] << 8) / 1e4;
 		cells[11] = (float)((uint16_t)buffer[4] | (uint16_t)buffer[5] << 8) / 1e4;
+	} else {
+		ok = false;
 	}
 
 	if (read_reg_group(LTC_RDCVE, buffer)) {
 		cells[12] = (float)((uint16_t)buffer[0] | (uint16_t)buffer[1] << 8) / 1e4;
 		cells[13] = (float)((uint16_t)buffer[2] | (uint16_t)buffer[3] << 8) / 1e4;
 		cells[14] = (float)((uint16_t)buffer[4] | (uint16_t)buffer[5] << 8) / 1e4;
+	} else {
+		ok = false;
 	}
 
 	if (read_reg_group(LTC_RDCVF, buffer)) {
 		cells[15] = (float)((uint16_t)buffer[0] | (uint16_t)buffer[1] << 8) / 1e4;
 		cells[16] = (float)((uint16_t)buffer[2] | (uint16_t)buffer[3] << 8) / 1e4;
 		cells[17] = (float)((uint16_t)buffer[4] | (uint16_t)buffer[5] << 8) / 1e4;
+	} else {
+		ok = false;
 	}
+
+	return ok;
 }
 
 // Software SPI

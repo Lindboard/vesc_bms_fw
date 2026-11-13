@@ -607,6 +607,12 @@ static THD_FUNCTION(cancom_status_thread, arg) {
 	(void)arg;
 	chRegSetThreadName("CAN status");
 
+	// Send nothing until the cells are measured, rather than 0 V cells and
+	// what comes from them.
+	while (!bms_if_cells_measured()) {
+		chThdSleepMilliseconds(10);
+	}
+
 	for(;;) {
 		int32_t send_index = 0;
 		uint8_t buffer[8];

@@ -30,6 +30,7 @@ bool bms_if_charge_ok(void);
 float bms_if_get_i_in(void);
 float bms_if_get_i_in_ic(void);
 float bms_if_get_v_cell(int cell);
+bool bms_if_cells_measured(void);
 float bms_if_get_v_cell_min(void);
 float bms_if_get_v_cell_max(void);
 float bms_if_get_v_tot(void);
